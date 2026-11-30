@@ -7,7 +7,6 @@
 #![allow(clippy::disallowed_types)]
 
 pub mod client;
-pub mod execute;
 pub mod incomplete;
 pub mod servers;
 pub mod tools;

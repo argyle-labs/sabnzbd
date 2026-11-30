@@ -8,7 +8,6 @@ use plugin_toolkit::prelude::*;
 use plugin_toolkit::serde_json::Value;
 
 use crate::client::{self, SabClient};
-use crate::execute;
 use crate::incomplete::{self, IncompleteStatus};
 use crate::servers::{self, ServerProbe, ServerStatus};
 use crate::warnings::{self, ClassifiedWarning};
@@ -128,7 +127,7 @@ async fn sabnzbd_incomplete_sync(
     args: IncompleteSyncArgs,
     ctx: &ToolCtx,
 ) -> Result<IncompleteSyncOutput> {
-    execute::require_admin("sabnzbd.incomplete.sync", ctx)?;
+    require_admin("sabnzbd.incomplete.sync", ctx)?;
     let c = connect(&args.name).await?;
     let base = args
         .base
@@ -317,7 +316,7 @@ pub struct ServersSyncOutput {
     execute_gated = false
 )]
 async fn sabnzbd_servers_sync(args: ServersSyncArgs, ctx: &ToolCtx) -> Result<ServersSyncOutput> {
-    execute::require_admin("sabnzbd.servers.sync", ctx)?;
+    require_admin("sabnzbd.servers.sync", ctx)?;
     // TODO(dry-run flag): becomes `ctx.dry_run()` and the `execute` arg goes.
     let dry_run = !args.execute;
     let c = connect(&args.name).await?;
