@@ -305,7 +305,7 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(
-            !err.contains("s3cr3t-key") && err.contains("<redacted>"),
+            !err.contains("s3cr3t-key") && err.contains(scrub::REDACTED),
             "{err}"
         );
     }
@@ -317,7 +317,7 @@ mod tests {
             {"password": "ab"}, {"password": "****"}, {"password": "hunter2"}
         ]}));
         assert_eq!(c.scrub("k ab **** ok"), "k ab **** ok");
-        assert_eq!(c.scrub("pw hunter2"), "pw <redacted>");
+        assert_eq!(c.scrub("pw hunter2"), format!("pw {}", scrub::REDACTED));
     }
 
     #[tokio::test]
@@ -352,7 +352,7 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(
-            !err.contains("hunter2-pw") && err.contains("<redacted>"),
+            !err.contains("hunter2-pw") && err.contains(scrub::REDACTED),
             "{err}"
         );
         let req = s.received_requests().await.unwrap();
