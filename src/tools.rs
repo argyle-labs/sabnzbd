@@ -799,7 +799,10 @@ mod tests {
             .await;
         let c = SabClient::new(&s.uri(), "s3cr3t-key");
         let r = warnings_status(&c, &[]).await.unwrap();
-        assert_eq!(r.warnings[0].text, "login with <redacted> failed");
+        assert_eq!(
+            r.warnings[0].text,
+            format!("login with {} failed", plugin_toolkit::scrub::REDACTED)
+        );
         assert_eq!(r.actionable, 1);
     }
 
