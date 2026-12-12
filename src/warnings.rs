@@ -11,9 +11,11 @@ const SPECIAL_CHARS: &str = "not writable with special character filenames";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClassifiedWarning {
     pub text: String,
-    /// `special-chars-false-positive`, `special-chars`, `connection-limit` or `other`.
+    #[orca(
+        description = "`special-chars-false-positive`, `special-chars`, `connection-limit` or `other`."
+    )]
     pub class: String,
-    /// Whether this warning needs attention.
+    #[orca(description = "Whether this warning needs attention.")]
     pub actionable: bool,
 }
 
