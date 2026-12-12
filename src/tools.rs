@@ -33,14 +33,16 @@ async fn connect(name: &str) -> Result<SabClient> {
 
 #[orca_struct(args)]
 pub struct IncompleteStatusArgs {
-    /// Registered sabnzbd endpoint name.
+    #[orca(description = "Registered sabnzbd endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Directory relative dirs resolve against (default `/config`).
+    #[orca(description = "Directory relative dirs resolve against (default `/config`).")]
     #[arg(long)]
     #[serde(default)]
     pub base: Option<String>,
-    /// Container path of a network-backed mount (repeatable), e.g. `/downloads`.
+    #[orca(
+        description = "Container path of a network-backed mount (repeatable), e.g. `/downloads`."
+    )]
     #[arg(long = "network-prefix")]
     #[serde(default)]
     pub network_prefixes: Vec<String>,
@@ -59,9 +61,13 @@ fn misc_dirs(misc: &Value) -> incomplete::Dirs {
     }
 }
 
-/// Report whether SABnzbd's incomplete `download_dir` is local. Flags one under
-/// a `network_prefixes` mount or inside `complete_dir`. Read-only.
-#[orca_tool(domain = "sabnzbd", verb = "incomplete.status", role = "any")]
+#[orca_tool(
+    id = "01a267fa-eb5e-79e7-8f56-c09b0970d1d8",
+    domain = "sabnzbd",
+    verb = "incomplete.status",
+    role = "any",
+    description = "Report whether SABnzbd's incomplete `download_dir` is local. Flags one under a `network_prefixes` mount or inside `complete_dir`. Read-only."
+)]
 async fn sabnzbd_incomplete_status(
     args: IncompleteStatusArgs,
     _ctx: &ToolCtx,
@@ -79,22 +85,23 @@ async fn sabnzbd_incomplete_status(
 
 #[orca_struct(args)]
 pub struct IncompleteSyncArgs {
-    /// Registered sabnzbd endpoint name.
+    #[orca(description = "Registered sabnzbd endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Container path for incomplete downloads, backed by a local volume.
+    #[orca(description = "Container path for incomplete downloads, backed by a local volume.")]
     #[arg(long)]
     pub download_dir: String,
-    /// Directory relative dirs resolve against (default `/config`).
+    #[orca(description = "Directory relative dirs resolve against (default `/config`).")]
     #[arg(long)]
     #[serde(default)]
     pub base: Option<String>,
-    /// Container path of a network-backed mount (repeatable); a target under
-    /// one is refused.
+    #[orca(
+        description = "Container path of a network-backed mount (repeatable); a target under one is refused."
+    )]
     #[arg(long = "network-prefix")]
     #[serde(default)]
     pub network_prefixes: Vec<String>,
-    /// Report drift and change nothing.
+    #[orca(description = "Report drift and change nothing.")]
     #[arg(long)]
     #[serde(default)]
     pub dry_run: bool,
@@ -103,22 +110,19 @@ pub struct IncompleteSyncArgs {
 #[orca_struct]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncompleteSyncOutput {
-    /// Resolved target.
+    #[orca(description = "Resolved target.")]
     pub target: String,
-    /// Resolved `download_dir` before this call.
+    #[orca(description = "Resolved `download_dir` before this call.")]
     pub download_dir: String,
     pub in_sync: bool,
-    /// True only when this call wrote `download_dir`; a dry run never does.
+    #[orca(description = "True only when this call wrote `download_dir`; a dry run never does.")]
     pub changed: bool,
     pub dry_run: bool,
 }
 
-/// **Remediation.** Set SABnzbd's incomplete `download_dir` through its
-/// `set_config` API so in-progress jobs stop writing to the network share;
-/// `complete_dir` stays on the library share. Refuses a target on a network
-/// mount or inside `complete_dir`. The volume behind it must already be mounted
-/// into the container. Idempotent; writes only on drift, then reads it back.
 #[orca_tool(
+    id = "01a267fa-eb5e-70e7-854b-fe5e943c7d15",
+    description = "**Remediation.** Set SABnzbd's incomplete `download_dir` through its `set_config` API so in-progress jobs stop writing to the network share; `complete_dir` stays on the library share. Refuses a target on a network mount or inside `complete_dir`. The volume behind it must already be mounted into the container. Idempotent; writes only on drift, then reads it back.",
     domain = "sabnzbd",
     verb = "incomplete.sync",
     role = "admin",
@@ -209,10 +213,12 @@ fn parse_limit(s: &str) -> std::result::Result<(String, u32), String> {
 
 #[orca_struct(args)]
 pub struct ServersStatusArgs {
-    /// Registered sabnzbd endpoint name.
+    #[orca(description = "Registered sabnzbd endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Account connection limit as `server=N`, keyed by server name or host (repeatable).
+    #[orca(
+        description = "Account connection limit as `server=N`, keyed by server name or host (repeatable)."
+    )]
     #[arg(long = "limit", value_parser = parse_limit)]
     #[serde(default)]
     pub limits: Vec<(String, u32)>,
@@ -230,9 +236,13 @@ async fn server_statuses(c: &SabClient, limits: &[(String, u32)]) -> Result<Vec<
     Ok(servers::assess(&cfg, &limits, &warns))
 }
 
-/// Connections configured per news server, the declared account limit, and how
-/// many current warnings report too many connections to that host. Read-only.
-#[orca_tool(domain = "sabnzbd", verb = "servers.status", role = "any")]
+#[orca_tool(
+    id = "01a267fa-eb5e-7f75-a4ca-ec11b04a387b",
+    domain = "sabnzbd",
+    verb = "servers.status",
+    role = "any",
+    description = "Connections configured per news server, the declared account limit, and how many current warnings report too many connections to that host. Read-only."
+)]
 async fn sabnzbd_servers_status(
     args: ServersStatusArgs,
     _ctx: &ToolCtx,
@@ -245,7 +255,7 @@ async fn sabnzbd_servers_status(
 
 #[orca_struct(args)]
 pub struct ServersProbeArgs {
-    /// Registered sabnzbd endpoint name.
+    #[orca(description = "Registered sabnzbd endpoint name.")]
     #[arg(long)]
     pub name: String,
 }
@@ -255,11 +265,13 @@ pub struct ServersProbeOutput {
     pub servers: Vec<ServerProbe>,
 }
 
-/// Live per-server connections from SABnzbd's status: configured vs active,
-/// the server's current error, and, while that error reports too many
-/// connections, the active count as the provider's observed cap (a value for
-/// `servers.sync --limit`). Read-only; probe while downloads are running.
-#[orca_tool(domain = "sabnzbd", verb = "servers.probe", role = "any")]
+#[orca_tool(
+    id = "01a267fa-eb5e-709d-92cb-736023e942ce",
+    domain = "sabnzbd",
+    verb = "servers.probe",
+    role = "any",
+    description = "Live per-server connections from SABnzbd's status: configured vs active, the server's current error, and, while that error reports too many connections, the active count as the provider's observed cap (a value for `servers.sync --limit`). Read-only; probe while downloads are running."
+)]
 async fn sabnzbd_servers_probe(
     args: ServersProbeArgs,
     _ctx: &ToolCtx,
@@ -274,13 +286,15 @@ async fn sabnzbd_servers_probe(
 
 #[orca_struct(args)]
 pub struct ServersSyncArgs {
-    /// Registered sabnzbd endpoint name.
+    #[orca(description = "Registered sabnzbd endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Account connection limit as `server=N`, keyed by server name or host (repeatable).
+    #[orca(
+        description = "Account connection limit as `server=N`, keyed by server name or host (repeatable)."
+    )]
     #[arg(long = "limit", value_parser = parse_limit)]
     pub limits: Vec<(String, u32)>,
-    /// Apply. Omitted, reports the plan and changes nothing.
+    #[orca(description = "Apply. Omitted, reports the plan and changes nothing.")]
     #[arg(long)]
     #[serde(default)]
     pub execute: bool,
@@ -298,19 +312,17 @@ pub struct ConnectionChange {
 #[orca_struct]
 #[derive(Debug)]
 pub struct ServersSyncOutput {
-    /// Servers lowered (or to lower, on a dry run) to their limit.
+    #[orca(description = "Servers lowered (or to lower, on a dry run) to their limit.")]
     pub changes: Vec<ConnectionChange>,
-    /// Reasons the plan cannot be applied; non-empty refuses the execute.
+    #[orca(description = "Reasons the plan cannot be applied; non-empty refuses the execute.")]
     pub refusals: Vec<String>,
     pub changed: bool,
     pub dry_run: bool,
 }
 
-/// Lower each server's connections to its declared limit. Servers under their
-/// limit are left alone. Admin-only, dry run included. After writing, reads
-/// the servers back and fails unless each took its limit and no server was
-/// added. The read-back checks SABnzbd's live config, not that it reached disk.
 #[orca_tool(
+    id = "01a267fa-eb5e-7d98-8339-23c2b1597e4a",
+    description = "Lower each server's connections to its declared limit. Servers under their limit are left alone. Admin-only, dry run included. After writing, reads the servers back and fails unless each took its limit and no server was added. The read-back checks SABnzbd's live config, not that it reached disk.",
     domain = "sabnzbd",
     verb = "servers.sync",
     role = "admin",
@@ -468,12 +480,12 @@ async fn servers_sync(
 
 #[orca_struct(args)]
 pub struct WarningsStatusArgs {
-    /// Registered sabnzbd endpoint name.
+    #[orca(description = "Registered sabnzbd endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Path verified to accept special-character filenames, e.g. a CIFS mount
-    /// with `mapposix` (repeatable). The special-character warning on it is a
-    /// false positive.
+    #[orca(
+        description = "Path verified to accept special-character filenames, e.g. a CIFS mount with `mapposix` (repeatable). The special-character warning on it is a false positive."
+    )]
     #[arg(long = "special-chars-ok")]
     #[serde(default)]
     pub special_chars_ok: Vec<String>,
@@ -481,13 +493,18 @@ pub struct WarningsStatusArgs {
 
 #[orca_struct]
 pub struct WarningsStatusOutput {
-    /// Warnings that need attention.
+    #[orca(description = "Warnings that need attention.")]
     pub actionable: usize,
     pub warnings: Vec<ClassifiedWarning>,
 }
 
-/// Current SABnzbd warnings, classified. Read-only.
-#[orca_tool(domain = "sabnzbd", verb = "warnings.status", role = "any")]
+#[orca_tool(
+    id = "01a267fa-eb5e-7065-87b3-13e8d51f8177",
+    domain = "sabnzbd",
+    verb = "warnings.status",
+    role = "any",
+    description = "Current SABnzbd warnings, classified. Read-only."
+)]
 async fn sabnzbd_warnings_status(
     args: WarningsStatusArgs,
     _ctx: &ToolCtx,

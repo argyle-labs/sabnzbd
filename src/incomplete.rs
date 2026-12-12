@@ -64,11 +64,11 @@ pub fn resolve(dir: &str, base: &str) -> String {
 #[orca_struct]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncompleteStatus {
-    /// `download_dir`, resolved to an absolute path.
+    #[orca(description = "`download_dir`, resolved to an absolute path.")]
     pub download_dir: String,
-    /// `complete_dir`, resolved to an absolute path.
+    #[orca(description = "`complete_dir`, resolved to an absolute path.")]
     pub complete_dir: String,
-    /// Whether `download_dir` is local.
+    #[orca(description = "Whether `download_dir` is local.")]
     pub ok: bool,
     pub problem: Option<String>,
 }

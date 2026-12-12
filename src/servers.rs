@@ -10,14 +10,14 @@ use plugin_toolkit::serde_json::Value;
 #[orca_struct]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerStatus {
-    /// SABnzbd's server keyword (its `name`).
+    #[orca(description = "SABnzbd's server keyword (its `name`).")]
     pub name: String,
     pub host: String,
     pub connections: u32,
-    /// Declared account limit, when given.
+    #[orca(description = "Declared account limit, when given.")]
     pub limit: Option<u32>,
     pub over_limit: bool,
-    /// Warnings naming this host that report too many connections.
+    #[orca(description = "Warnings naming this host that report too many connections.")]
     pub limit_warnings: usize,
 }
 
