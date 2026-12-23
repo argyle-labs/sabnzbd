@@ -15,5 +15,5 @@ fn main() -> plugin_toolkit::anyhow::Result<()> {
         .version(env!("CARGO_PKG_VERSION"))
         .service(SabnzbdBackend::new("sabnzbd"))
         .tools(["sabnzbd."])
-        .serve(&plugin_toolkit::tool_registry::INVENTORY_DISPATCHER)
+        .serve()
 }
