@@ -8,7 +8,6 @@ use plugin_toolkit::prelude::*;
 use plugin_toolkit::serde_json::Value;
 
 use crate::client::{self, SabClient};
-use crate::execute;
 use crate::incomplete::{self, IncompleteStatus};
 use crate::servers::{self, ServerProbe, ServerStatus};
 use crate::warnings::{self, ClassifiedWarning};
@@ -132,7 +131,7 @@ async fn sabnzbd_incomplete_sync(
     args: IncompleteSyncArgs,
     ctx: &ToolCtx,
 ) -> Result<IncompleteSyncOutput> {
-    execute::require_admin("sabnzbd.incomplete.sync", ctx)?;
+    require_admin("sabnzbd.incomplete.sync", ctx)?;
     let c = connect(&args.name).await?;
     let base = args
         .base
@@ -329,7 +328,7 @@ pub struct ServersSyncOutput {
     execute_gated = false
 )]
 async fn sabnzbd_servers_sync(args: ServersSyncArgs, ctx: &ToolCtx) -> Result<ServersSyncOutput> {
-    execute::require_admin("sabnzbd.servers.sync", ctx)?;
+    require_admin("sabnzbd.servers.sync", ctx)?;
     // TODO(dry-run flag): becomes `ctx.dry_run()` and the `execute` arg goes.
     let dry_run = !args.execute;
     let c = connect(&args.name).await?;
@@ -827,7 +826,7 @@ mod tests {
             execute: false,
         };
         let err = sabnzbd_servers_sync(args, &ctx).await.err().unwrap();
-        assert!(err.to_string().contains("requires role 'admin'"), "{err}");
+        assert!(err.to_string().contains("permission denied"), "{err}");
     }
 
     #[tokio::test]
@@ -842,7 +841,7 @@ mod tests {
             .await
             .err()
             .unwrap();
-        assert!(err.to_string().contains("no caller identity"), "{err}");
+        assert!(err.to_string().contains("permission denied"), "{err}");
     }
 
     #[test]
@@ -976,6 +975,42 @@ mod tests {
         let err = sabnzbd_incomplete_sync(args, &ctx(dir.path()))
             .await
             .unwrap_err();
-        assert!(err.to_string().contains("no caller identity"), "{err}");
+        assert!(err.to_string().contains("permission denied"), "{err}");
+    }
+
+    /// A relayed call whose only identity is the host's own admin auth.
+    fn relayed_admin_ctx(home: &Path) -> ToolCtx {
+        let mut ctx = ctx(home).with_auth(CallerIdentity {
+            user_id: "1".into(),
+            username: "host".into(),
+            role: "admin".into(),
+            can_mutate: true,
+        });
+        ctx.register_service(plugin_toolkit::contract::mesh_relay::RelayingPeer(
+            "peer".into(),
+        ));
+        ctx
+    }
+
+    #[tokio::test]
+    async fn admin_verbs_refuse_a_relayed_call_without_a_verified_caller() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = relayed_admin_ctx(dir.path());
+        let servers = ServersSyncArgs {
+            name: "sab".into(),
+            limits: vec![],
+            execute: false,
+        };
+        let err = sabnzbd_servers_sync(servers, &ctx).await.err().unwrap();
+        assert!(err.to_string().contains("permission denied"), "{err}");
+        let incomplete = IncompleteSyncArgs {
+            name: "sab".into(),
+            download_dir: "/incomplete".into(),
+            base: None,
+            network_prefixes: vec![],
+            dry_run: true,
+        };
+        let err = sabnzbd_incomplete_sync(incomplete, &ctx).await.unwrap_err();
+        assert!(err.to_string().contains("permission denied"), "{err}");
     }
 }
