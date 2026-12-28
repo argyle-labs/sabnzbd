@@ -107,7 +107,7 @@ pub struct IncompleteSyncArgs {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct IncompleteSyncOutput {
     #[orca(description = "Resolved target.")]
     pub target: String,
@@ -300,7 +300,7 @@ pub struct ServersSyncArgs {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct ConnectionChange {
     pub name: String,
     pub host: String,
@@ -309,7 +309,6 @@ pub struct ConnectionChange {
 }
 
 #[orca_struct]
-#[derive(Debug)]
 pub struct ServersSyncOutput {
     #[orca(description = "Servers lowered (or to lower, on a dry run) to their limit.")]
     pub changes: Vec<ConnectionChange>,

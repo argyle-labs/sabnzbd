@@ -8,7 +8,7 @@ use plugin_toolkit::prelude::*;
 use plugin_toolkit::serde_json::Value;
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct ServerStatus {
     #[orca(description = "SABnzbd's server keyword (its `name`).")]
     pub name: String,
@@ -81,7 +81,7 @@ pub fn assess(
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct ServerProbe {
     pub name: String,
     pub host: String,
