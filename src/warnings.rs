@@ -7,8 +7,7 @@ use plugin_toolkit::prelude::*;
 
 const SPECIAL_CHARS: &str = "not writable with special character filenames";
 
-#[orca_struct]
-#[derive(PartialEq, Eq)]
+#[orca_struct(eq)]
 pub struct ClassifiedWarning {
     pub text: String,
     #[orca(

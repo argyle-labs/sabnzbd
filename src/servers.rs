@@ -7,8 +7,7 @@ use std::collections::BTreeMap;
 use plugin_toolkit::prelude::*;
 use plugin_toolkit::serde_json::Value;
 
-#[orca_struct]
-#[derive(PartialEq, Eq)]
+#[orca_struct(eq)]
 pub struct ServerStatus {
     #[orca(description = "SABnzbd's server keyword (its `name`).")]
     pub name: String,
@@ -80,8 +79,7 @@ pub fn assess(
         .collect()
 }
 
-#[orca_struct]
-#[derive(PartialEq, Eq)]
+#[orca_struct(eq)]
 pub struct ServerProbe {
     pub name: String,
     pub host: String,

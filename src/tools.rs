@@ -106,8 +106,7 @@ pub struct IncompleteSyncArgs {
     pub dry_run: bool,
 }
 
-#[orca_struct]
-#[derive(PartialEq, Eq)]
+#[orca_struct(eq)]
 pub struct IncompleteSyncOutput {
     #[orca(description = "Resolved target.")]
     pub target: String,
@@ -299,8 +298,7 @@ pub struct ServersSyncArgs {
     pub execute: bool,
 }
 
-#[orca_struct]
-#[derive(PartialEq, Eq)]
+#[orca_struct(eq)]
 pub struct ConnectionChange {
     pub name: String,
     pub host: String,

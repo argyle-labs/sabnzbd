@@ -61,8 +61,7 @@ pub fn resolve(dir: &str, base: &str) -> String {
     }
 }
 
-#[orca_struct]
-#[derive(PartialEq, Eq)]
+#[orca_struct(eq)]
 pub struct IncompleteStatus {
     #[orca(description = "`download_dir`, resolved to an absolute path.")]
     pub download_dir: String,
