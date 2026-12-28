@@ -12,7 +12,6 @@ use sabnzbd::tools as _;
 
 fn main() -> plugin_toolkit::anyhow::Result<()> {
     Plugin::named("sabnzbd")
-        .version(env!("CARGO_PKG_VERSION"))
         .service(SabnzbdBackend::new("sabnzbd"))
         .tools(["sabnzbd."])
         .serve()
