@@ -1,24 +1,12 @@
-//! Warning classification. SABnzbd's `helpful_warnings` probe reports a
-//! folder "not writable with special character filenames" whenever its test
-//! write of such a name fails; on a CIFS mount with `mapposix` those names do
-//! write, so the warning is a false positive there.
-
-use plugin_toolkit::prelude::*;
-
 const SPECIAL_CHARS: &str = "not writable with special character filenames";
 
-#[orca_struct(eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClassifiedWarning {
     pub text: String,
-    #[orca(
-        description = "`special-chars-false-positive`, `special-chars`, `connection-limit` or `other`."
-    )]
     pub class: String,
-    #[orca(description = "Whether this warning needs attention.")]
     pub actionable: bool,
 }
 
-/// Path components with `.` dropped and `..` resolved lexically.
 fn components(path: &str) -> Vec<&str> {
     let mut out = Vec::new();
     for c in path.split('/') {
@@ -38,7 +26,6 @@ fn component_prefix(path: &str, prefix: &str) -> bool {
     !pre.is_empty() && p.starts_with(&pre)
 }
 
-/// Absolute paths in `text`, stripped of surrounding quotes and trailing punctuation.
 fn paths(text: &str) -> impl Iterator<Item = &str> {
     text.split_whitespace()
         .map(|t| {
@@ -48,8 +35,6 @@ fn paths(text: &str) -> impl Iterator<Item = &str> {
         .filter(|t| t.starts_with('/'))
 }
 
-/// `special_chars_ok` lists paths verified to accept special-character names
-/// (e.g. a CIFS mount with `mapposix`).
 pub fn classify(text: &str, special_chars_ok: &[String]) -> ClassifiedWarning {
     let lower = text.to_lowercase();
     let (class, actionable) = if lower.contains(SPECIAL_CHARS) {

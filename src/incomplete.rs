@@ -1,26 +1,13 @@
-//! Incomplete-download placement from SABnzbd's `misc` config. SABnzbd writes thousands
-//! of small `.part`/unrar files to `download_dir`; on a network share these fail
-//! (`mkstemp` errors, auto-pause) when the NAS is I/O-starved. `download_dir`
-//! belongs on local disk; only `complete_dir` should be on the library share.
-
-use plugin_toolkit::prelude::*;
-
-/// SABnzbd's config dir in the standard container image; relative dirs
-/// resolve against it.
 pub const DEFAULT_BASE: &str = "/config";
-/// SABnzbd's values when `download_dir` / `complete_dir` are unset.
 pub const DEFAULT_DOWNLOAD_DIR: &str = "Downloads/incomplete";
 pub const DEFAULT_COMPLETE_DIR: &str = "Downloads/complete";
 
-/// `misc` directories as configured.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Dirs {
     pub download_dir: String,
     pub complete_dir: String,
 }
 
-/// Lexical normalization: collapses `//`, `.` and `..`; never touches the fs.
-/// Returns `None` for a relative path.
 fn normalize(path: &str) -> Option<Vec<&str>> {
     if !path.starts_with('/') {
         return None;
@@ -38,9 +25,6 @@ fn normalize(path: &str) -> Option<Vec<&str>> {
     Some(out)
 }
 
-/// `path` equals `prefix` or sits beneath it, compared component-wise after
-/// normalization. Kept in step with the copy in the qbittorrent plugin until it
-/// moves to plugin-toolkit.
 fn under(path: &str, prefix: &str) -> bool {
     match (normalize(path), normalize(prefix)) {
         (Some(p), Some(pre)) => p.starts_with(&pre),
@@ -48,7 +32,6 @@ fn under(path: &str, prefix: &str) -> bool {
     }
 }
 
-/// Absolute, normalized form of a configured dir.
 pub fn resolve(dir: &str, base: &str) -> String {
     let joined = if dir.starts_with('/') {
         dir.to_string()
@@ -61,19 +44,14 @@ pub fn resolve(dir: &str, base: &str) -> String {
     }
 }
 
-#[orca_struct(eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncompleteStatus {
-    #[orca(description = "`download_dir`, resolved to an absolute path.")]
     pub download_dir: String,
-    #[orca(description = "`complete_dir`, resolved to an absolute path.")]
     pub complete_dir: String,
-    #[orca(description = "Whether `download_dir` is local.")]
     pub ok: bool,
     pub problem: Option<String>,
 }
 
-/// Paths are container-side, so network mounts are supplied by the caller.
-/// Unset dirs take SABnzbd's defaults.
 pub fn assess(dirs: &Dirs, base: &str, network_prefixes: &[String]) -> IncompleteStatus {
     let or_default = |v: &str, d: &'static str| {
         if v.trim().is_empty() {
@@ -132,10 +110,11 @@ mod tests {
         };
         let s = assess(&dirs, "/config", &[]);
         assert_eq!(s.download_dir, "/config/Downloads/complete/tmp");
-        assert!(s
-            .problem
-            .unwrap()
-            .contains("inside complete_dir /config/Downloads/complete"));
+        assert!(
+            s.problem
+                .unwrap()
+                .contains("inside complete_dir /config/Downloads/complete")
+        );
         let s = assess(&dirs, "/mnt/share/sab", &["/mnt/share".into()]);
         assert!(s.problem.unwrap().contains("network mount"));
     }

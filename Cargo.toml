@@ -1,9 +1,9 @@
 [package]
 name = "sabnzbd"
-version = "0.0.0"
+version = "0.0.9"
 license = "LicenseRef-PolyForm-Strict-1.0.0"
-edition = "2021"
-description = "SABnzbd Usenet (NZB) client — orca service-backend"
+edition = "2024"
+description = "SABnzbd Usenet (NZB) client — orca download, diagnostics and service backend"
 
 [package.metadata.orca]
 category = "downloads"
@@ -17,15 +17,13 @@ crate-type = ["rlib"]
 name = "sabnzbd"
 path = "src/main.rs"
 
-# Registers a ServiceBackend plus the `sabnzbd.*` tools over the orca socket
-# and reaches the whole orca system through plugin-toolkit alone.
 [dependencies]
-plugin-toolkit = { git = "https://github.com/argyle-labs/orca", branch = "main", package = "orca-plugin-toolkit", default-features = false, features = ["tools", "db", "http"] }
+plugin-toolkit = { git = "https://github.com/argyle-labs/orca", branch = "feat/core-complete", package = "orca-plugin-toolkit", default-features = false, features = ["tools", "db", "http"] }
+serde = { version = "1", features = ["derive"] }
+schemars = "1"
 
 [dev-dependencies]
-plugin-toolkit = { git = "https://github.com/argyle-labs/orca", branch = "main", package = "orca-plugin-toolkit", default-features = false, features = ["tools", "db", "http"] }
-tokio    = { version = "1", features = ["macros", "rt-multi-thread"] }
-tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 wiremock = "0.6"
 
 [lints.clippy]

@@ -1,22 +1,17 @@
-//! News-server connection counts against each provider's account limit. Over
-//! the limit the provider answers `502 Too many connections`, which SABnzbd
-//! logs as warnings and retries, stalling downloads.
-
 use std::collections::BTreeMap;
 
 use plugin_toolkit::prelude::*;
 use plugin_toolkit::serde_json::Value;
 
-#[orca_struct(eq)]
+use crate::client::SabClient;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerStatus {
-    #[orca(description = "SABnzbd's server keyword (its `name`).")]
     pub name: String,
     pub host: String,
     pub connections: u32,
-    #[orca(description = "Declared account limit, when given.")]
     pub limit: Option<u32>,
     pub over_limit: bool,
-    #[orca(description = "Warnings naming this host that report too many connections.")]
     pub limit_warnings: usize,
 }
 
@@ -26,13 +21,11 @@ pub(crate) fn as_u32(v: &Value) -> Option<u32> {
         .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
 }
 
-/// Whether a warning reports the provider's account connection limit.
 pub(crate) fn is_limit_warning(text: &str) -> bool {
     let t = text.to_lowercase();
     t.contains("too many connections") || t.contains("connection limit")
 }
 
-/// Whether `text` names `host` as a whole token, optionally with `:port`.
 fn names_host(text: &str, host: &str) -> bool {
     !host.is_empty()
         && text
@@ -44,7 +37,6 @@ fn names_host(text: &str, host: &str) -> bool {
             })
 }
 
-/// `limits` is keyed by server name or host.
 pub fn assess(
     servers: &Value,
     limits: &BTreeMap<String, u32>,
@@ -79,7 +71,7 @@ pub fn assess(
         .collect()
 }
 
-#[orca_struct(eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerProbe {
     pub name: String,
     pub host: String,
@@ -130,6 +122,180 @@ pub fn probe(status: &Value, servers: &Value) -> Vec<ServerProbe> {
             })
         })
         .collect()
+}
+
+#[orca::object(eq)]
+pub struct ConnectionChange {
+    pub name: String,
+    pub host: String,
+    pub from: u32,
+    pub to: u32,
+}
+
+#[orca::object]
+pub struct ServersSyncOutput {
+    pub changes: Vec<ConnectionChange>,
+    pub refusals: Vec<String>,
+    pub changed: bool,
+    pub dry_run: bool,
+}
+
+#[orca::object(args)]
+pub struct ServersSyncArgs {
+    #[orca(default)]
+    pub instance: Option<String>,
+}
+
+#[orca::tool(
+    id = "01a267fa-eb5e-7d98-8339-23c2b1597e4a",
+    description = "Lower each server's connections to the instance's declared connection limit; reads the servers back and fails unless each took it.",
+    domain = "sabnzbd",
+    verb = "servers.sync",
+    role = "admin"
+)]
+async fn sabnzbd_servers_sync(args: ServersSyncArgs, ctx: &ToolCtx) -> Result<ServersSyncOutput> {
+    require_admin("sabnzbd.servers.sync", ctx)?;
+    let inst = crate::instance::enabled()?
+        .into_iter()
+        .find(|i| args.instance.as_deref().is_none_or(|n| n == i.name))
+        .ok_or_else(|| anyhow!("no enabled sabnzbd instance matches"))?;
+    let c = crate::instance::connect_to(&inst)?;
+    let limits: Vec<(String, u32)> = inst.config.connection_limits.clone().into_iter().collect();
+    servers_sync(&c, &limits, ctx.dry_run()).await
+}
+
+fn plan_servers(
+    statuses: &[ServerStatus],
+    limits: &[(String, u32)],
+) -> (Vec<ConnectionChange>, Vec<String>) {
+    let changes = statuses
+        .iter()
+        .filter(|s| s.over_limit)
+        .filter_map(|s| {
+            Some(ConnectionChange {
+                name: s.name.clone(),
+                host: s.host.clone(),
+                from: s.connections,
+                to: s.limit?,
+            })
+        })
+        .collect();
+    let lookup = |k: &str| -> Vec<u32> {
+        limits
+            .iter()
+            .filter(|(key, _)| key == k)
+            .map(|(_, n)| *n)
+            .collect()
+    };
+    let mut refusals: Vec<String> = limits
+        .iter()
+        .filter(|(k, _)| !statuses.iter().any(|s| &s.name == k || &s.host == k))
+        .map(|(k, _)| format!("limit `{k}` matches no configured server name or host"))
+        .collect();
+    let mut keys: Vec<&str> = limits.iter().map(|(k, _)| k.as_str()).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    for k in keys {
+        let mut ns = lookup(k);
+        ns.dedup();
+        if ns.len() > 1 {
+            refusals.push(format!("limit `{k}` is given more than once: {ns:?}"));
+        }
+    }
+    for s in statuses {
+        let (by_name, by_host) = (lookup(&s.name), lookup(&s.host));
+        if let (Some(a), Some(b)) = (by_name.first(), by_host.first())
+            && a != b
+            && s.name != s.host
+        {
+            refusals.push(format!(
+                "server `{}` is limited to {a} by name and {b} by host `{}`",
+                s.name, s.host
+            ));
+        }
+    }
+    (changes, refusals)
+}
+
+async fn servers_sync(
+    c: &SabClient,
+    limits: &[(String, u32)],
+    dry_run: bool,
+) -> Result<ServersSyncOutput> {
+    let before = c.get_config("servers").await?;
+    let limit_map: BTreeMap<String, u32> = limits.iter().cloned().collect();
+    let (changes, refusals) = plan_servers(&assess(&before, &limit_map, &[]), limits);
+    if dry_run {
+        return Ok(ServersSyncOutput {
+            changes,
+            refusals,
+            changed: false,
+            dry_run,
+        });
+    }
+    if !refusals.is_empty() {
+        bail!("sabnzbd.servers.sync refused: {}", refusals.join("; "));
+    }
+    if changes.is_empty() {
+        return Ok(ServersSyncOutput {
+            changes,
+            refusals,
+            changed: false,
+            dry_run,
+        });
+    }
+    let mut written = Vec::new();
+    let mut problems = Vec::new();
+    for ch in &changes {
+        match c.set_server_connections(&ch.name, ch.to).await {
+            Ok(()) => written.push(ch.name.clone()),
+            Err(e) => problems.push(format!("{}: {e}", ch.name)),
+        }
+    }
+    match c.get_config("servers").await {
+        Err(e) => problems.push(format!("read-back failed: {e}")),
+        Ok(after) => {
+            let known = crate::client::server_names(&before);
+            let added: Vec<String> = crate::client::server_names(&after)
+                .into_iter()
+                .filter(|n| !known.contains(n))
+                .collect();
+            if !added.is_empty() {
+                problems.push(format!(
+                    "servers appeared that were not there before: {added:?}"
+                ));
+            }
+            for ch in changes.iter().filter(|ch| written.contains(&ch.name)) {
+                let now = after
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|s| s.get("name").and_then(Value::as_str) == Some(ch.name.as_str()));
+                match now.and_then(|s| s.get("connections")).and_then(as_u32) {
+                    Some(n) if n == ch.to => {}
+                    Some(n) => problems.push(format!(
+                        "{}: reads back {n} connections, wrote {}",
+                        ch.name, ch.to
+                    )),
+                    None => {
+                        problems.push(format!("{}: missing or unreadable on read-back", ch.name))
+                    }
+                }
+            }
+        }
+    }
+    if !problems.is_empty() {
+        bail!(
+            "sabnzbd.servers.sync incomplete (written: {written:?}): {}",
+            problems.join("; ")
+        );
+    }
+    Ok(ServersSyncOutput {
+        changes,
+        refusals,
+        changed: true,
+        dry_run,
+    })
 }
 
 #[cfg(test)]
@@ -183,6 +349,20 @@ mod tests {
     fn oversized_connection_counts_do_not_wrap() {
         assert_eq!(as_u32(&json!(4_294_967_296u64)), None);
         assert_eq!(as_u32(&json!(" 20 ")), Some(20));
+    }
+
+    #[test]
+    fn conflicting_name_and_host_limits_are_refused() {
+        let servers = json!([{"name": "eweka", "host": "news.eweka.nl", "connections": 30}]);
+        let limits = vec![
+            ("eweka".to_string(), 20),
+            ("news.eweka.nl".to_string(), 10),
+            ("ghost".to_string(), 5),
+        ];
+        let map: BTreeMap<String, u32> = limits.iter().cloned().collect();
+        let (changes, refusals) = plan_servers(&assess(&servers, &map, &[]), &limits);
+        assert_eq!(changes.len(), 1);
+        assert_eq!(refusals.len(), 2, "{refusals:?}");
     }
 
     #[test]

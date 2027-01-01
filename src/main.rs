@@ -1,18 +1,13 @@
-//! Dynamic (subprocess) entrypoint for the sabnzbd plugin.
-//!
-//! Serves this plugin over the orca socket via the typed `Plugin` builder.
-//! The plugin is a `[[bin]]`, owns no runtime, and reaches orca only through
-//! the socket. Advertises a `service` backend and the `sabnzbd.` tools.
 plugin_toolkit::instrument::bootstrap!();
-use plugin_toolkit::plugin::Plugin;
-use sabnzbd::SabnzbdBackend;
 
-#[allow(unused_imports)]
-use sabnzbd::tools as _;
+use plugin_toolkit::plugin::PluginServer;
 
 fn main() -> plugin_toolkit::anyhow::Result<()> {
-    Plugin::named("sabnzbd")
-        .service(SabnzbdBackend::new("sabnzbd"))
+    PluginServer::named("sabnzbd", plugin_toolkit::plugin_version!())
         .tools(["sabnzbd."])
+        .service(sabnzbd::SabnzbdBackend::new("sabnzbd"))
+        .download(sabnzbd::download::SabDownloads)
+        .diagnostics(sabnzbd::diagnostics::SabDiagnostics)
+        .instance_config::<sabnzbd::instance::SabnzbdInstance>()
         .serve()
 }

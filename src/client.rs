@@ -1,9 +1,3 @@
-//! SABnzbd API client: form-encoded POSTs to `/api`. The API key travels in
-//! the body (SABnzbd reads `apikey` from query or form, never a header), so it
-//! never appears in a URL or in an error that quotes one.
-//!
-//! Every error text passes through [`SabClient::scrub`].
-
 use std::sync::Mutex;
 
 use plugin_toolkit::http::Client as HttpClient;
@@ -15,7 +9,6 @@ pub struct SabClient {
     http: HttpClient,
     base: String,
     api_key: String,
-    /// Sensitive values seen in `get_config` replies.
     seen_secrets: Mutex<Vec<String>>,
 }
 
@@ -29,8 +22,6 @@ impl SabClient {
         }
     }
 
-    /// One API call. SABnzbd reports failures as `{"status": false, "error": ...}`
-    /// with HTTP 200, so that shape is an error too.
     pub async fn api(&self, mode: &str, params: &[(&str, &str)]) -> Result<Value> {
         let mut form: Vec<(String, String)> = vec![
             ("mode".into(), mode.into()),
@@ -58,10 +49,6 @@ impl SabClient {
         Ok(v)
     }
 
-    /// `text` with the API key and every sensitive `get_config` value (server
-    /// passwords) replaced by exact match, then the stack-wide pattern scrub.
-    /// Values under 4 chars or SABnzbd's all-asterisk masks are skipped: they
-    /// would redact ordinary text.
     pub fn scrub(&self, text: &str) -> String {
         let mut out = text.to_string();
         let seen = self.seen_secrets.lock().unwrap_or_else(|e| e.into_inner());
@@ -87,9 +74,6 @@ impl SabClient {
         }
     }
 
-    /// One config section (`misc`, `servers`, ...). Unredacted: callers pick
-    /// the fields they report. Its sensitive values are scrubbed from every
-    /// later error of this client.
     pub async fn get_config(&self, section: &str) -> Result<Value> {
         let v = self.api("get_config", &[("section", section)]).await?;
         self.remember_secrets(&v);
@@ -98,9 +82,6 @@ impl SabClient {
             .ok_or_else(|| anyhow!("sabnzbd get_config: no `{section}` section"))
     }
 
-    /// Set `values` on `section`, scoped to the entry `keyword` names (a
-    /// server's name), or on the section itself when `keyword` is `None`
-    /// (e.g. `misc` with `("download_dir", ..)`).
     pub async fn set_config(
         &self,
         section: &str,
@@ -116,7 +97,6 @@ impl SabClient {
         Ok(())
     }
 
-    /// Warning texts. Newer releases return objects with `text`, older plain strings.
     pub async fn warnings(&self) -> Result<Vec<String>> {
         let v = self.api("warnings", &[]).await?;
         Ok(v.get("warnings")
@@ -133,8 +113,6 @@ impl SabClient {
             .unwrap_or_default())
     }
 
-    /// Set `server`'s connections. SABnzbd's `set_config` on `servers` is
-    /// update-or-create, so an unknown name would add a server: it must exist.
     pub(crate) async fn set_server_connections(
         &self,
         server: &str,
@@ -148,9 +126,27 @@ impl SabClient {
         self.set_config("servers", Some(server), &[("connections", &n)])
             .await
     }
+    pub async fn config_dirs(&self) -> Result<crate::incomplete::Dirs> {
+        let misc = self.get_config("misc").await?;
+        let get = |k: &str| {
+            misc.get(k)
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string()
+        };
+        Ok(crate::incomplete::Dirs {
+            download_dir: get("download_dir"),
+            complete_dir: get("complete_dir"),
+        })
+    }
+
+    pub async fn delete_config(&self, section: &str, keyword: &str) -> Result<()> {
+        self.api("del_config", &[("section", section), ("keyword", keyword)])
+            .await?;
+        Ok(())
+    }
 }
 
-/// Names of the servers in a `get_config("servers")` reply.
 pub(crate) fn server_names(servers: &Value) -> Vec<String> {
     servers
         .as_array()
@@ -254,12 +250,12 @@ mod tests {
             .unwrap_err();
         assert!(err.to_string().contains("no server named `ghost`"), "{err}");
         let req = s.received_requests().await.unwrap();
-        assert!(req
-            .iter()
-            .all(|r| !String::from_utf8_lossy(&r.body).contains("mode=set_config")));
+        assert!(
+            req.iter()
+                .all(|r| !String::from_utf8_lossy(&r.body).contains("mode=set_config"))
+        );
     }
 
-    /// Replies 500 with the request body, as a misbehaving proxy might.
     struct EchoBody;
 
     impl Respond for EchoBody {
